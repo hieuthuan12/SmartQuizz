@@ -1135,11 +1135,11 @@ mjx-c.mjx-c25::before {
             <div class="student-info-grid">
                 <div>
                     <label for="student-name" style="font-weight: bold; font-size: 0.98em; display: block; margin-bottom: 6px;">👤 Họ và tên học sinh:</label>
-                    <input type="text" id="student-name" class="select-box" style="padding: 11px 14px;" placeholder="Ví dụ: Nguyễn Văn An">
+                    <input type="text" id="student-name" class="select-box" style="padding: 11px 14px;" placeholder="Ví dụ: Nguyễn Văn An" oninput="clearStartError()">
                 </div>
                 <div>
                     <label for="student-class" style="font-weight: bold; font-size: 0.98em; display: block; margin-bottom: 6px;">🏫 Lớp:</label>
-                    <input type="text" id="student-class" class="select-box" style="padding: 11px 14px;" placeholder="Ví dụ: 9A1" maxlength="15">
+                    <input type="text" id="student-class" class="select-box" style="padding: 11px 14px;" placeholder="Ví dụ: 9A1" maxlength="15" oninput="clearStartError()">
                 </div>
             </div>
             <p style="font-size: 0.85em; color: #718096; margin: -4px 0 16px 0;">
@@ -10131,10 +10131,50 @@ mjx-c.mjx-c25::before {
         return arr;
     }
 
+    function showStartError(msg) {
+        const errBox = document.getElementById('start-error-msg');
+        if (!errBox) return;
+        errBox.innerText = msg;
+        errBox.classList.remove('hidden');
+    }
+
+    function clearStartError() {
+        const errBox = document.getElementById('start-error-msg');
+        if (!errBox) return;
+        errBox.innerText = '';
+        errBox.classList.add('hidden');
+    }
+
     function startQuiz(isPresentationMode = false) {
+        clearStartError();
         const selectedKey = document.getElementById('test-selector').value;
         const testObj = appDatabase[selectedKey];
-        if (!testObj || !testObj.questions || testObj.questions.length === 0) return;
+        if (!testObj || !testObj.questions || testObj.questions.length === 0) {
+            showStartError('⚠️ Vui lòng chọn bài kiểm tra hợp lệ trước khi bắt đầu!');
+            return;
+        }
+        if (!isPresentationMode) {
+            const nameInput = document.getElementById('student-name');
+            const classInput = document.getElementById('student-class');
+            const studentName = (nameInput ? nameInput.value : '').trim();
+            const studentClass = (classInput ? classInput.value : '').trim();
+
+            if (!studentName && !studentClass) {
+                showStartError('⚠️ Vui lòng nhập đầy đủ Họ và tên và Lớp trước khi bắt đầu làm bài!');
+                nameInput?.focus();
+                return;
+            }
+            if (!studentName) {
+                showStartError('⚠️ Vui lòng nhập Họ và tên học sinh trước khi bắt đầu làm bài!');
+                nameInput?.focus();
+                return;
+            }
+            if (!studentClass) {
+                showStartError('⚠️ Vui lòng nhập Lớp của học sinh trước khi bắt đầu làm bài!');
+                classInput?.focus();
+                return;
+            }
+        }
         currentQuizData = JSON.parse(JSON.stringify(testObj.questions)).map((q, i) => ({ ...q, _origNum: i + 1 }));
         if (!isPresentationMode && globalShuffleEnabled) shuffleArray(currentQuizData);
         currentIndex = 0; totalScore = 0; wrongQuestions = [];
