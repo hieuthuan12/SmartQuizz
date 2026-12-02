@@ -10318,6 +10318,7 @@ mjx-c.mjx-c25::before {
         }
         currentQuizData = JSON.parse(JSON.stringify(testObj.questions)).map((q, i) => ({ ...q, _origNum: i + 1 }));
         if (!isPresentationMode && globalShuffleEnabled) shuffleArray(currentQuizData);
+        retryModeEnabled = Boolean(globalRetryEnabled);
         currentIndex = 0; totalScore = 0; wrongQuestions = [];
         document.getElementById('quiz-title-display').innerText = testObj.title;
         quizStartTime = Date.now();
@@ -10328,7 +10329,9 @@ mjx-c.mjx-c25::before {
     function renderQuestion() {
         const q = currentQuizData[currentIndex];
         const type = getQuestionType(q);
-        hasAnswered = false; currentAttempt = 1; currentTfSelections = {};
+        hasAnswered = false;
+        currentAttempt = 1;
+        currentTfSelections = {};
         document.getElementById('q-current').innerText = `Câu ${currentIndex + 1}`;
         document.getElementById('q-total').innerText = `/ ${currentQuizData.length}`;
         document.getElementById('progress-fill').style.width = `${(currentIndex / currentQuizData.length) * 100}%`;
@@ -10350,8 +10353,11 @@ mjx-c.mjx-c25::before {
             html += `<div class="short-answer-box"><input type="text" id="short-answer-input" class="short-input" placeholder="Nhập đáp án..." oninput="handleShortInput()"></div>`;
         }
         document.getElementById('question-area').innerHTML = html;
+        const retryBanner = document.getElementById('retry-banner');
+        if (retryBanner) { retryBanner.innerText = ''; retryBanner.classList.add('hidden'); }
         document.getElementById('feedback-area').className = 'feedback-box';
         document.getElementById('btn-submit').classList.remove('hidden');
+        document.getElementById('btn-submit').innerText = 'Trả lời';
         document.getElementById('btn-submit').disabled = (type !== 'mcq');
         document.getElementById('btn-next').classList.add('hidden');
         document.getElementById('btn-finish').classList.add('hidden');
@@ -10379,6 +10385,55 @@ mjx-c.mjx-c25::before {
         document.getElementById('btn-submit').disabled = !(inp && inp.value.trim());
     }
 
+    function prepareAttempt2Retry(q, type, retryBanner) {
+        currentAttempt = 2;
+        hasAnswered = false;
+        if (retryBanner) {
+            retryBanner.innerText = '🔁 Lần 1 chưa chính xác! Hãy chọn hoặc nhập lại đáp án cho Lần 2 (nếu đúng lần 2 sẽ được tính 0,5 điểm của câu này).';
+            retryBanner.classList.remove('hidden');
+        }
+        document.getElementById('feedback-area').className = 'feedback-box';
+        const btnSub = document.getElementById('btn-submit');
+        btnSub.classList.remove('hidden');
+        btnSub.innerText = 'Trả lời (Lần 2)';
+        if (type === 'mcq') {
+            document.querySelectorAll('.option-item').forEach(x => {
+                x.classList.remove('selected', 'wrong', 'disabled');
+            });
+            btnSub.disabled = true;
+        } else if (type === 'tf') {
+            currentTfSelections = {};
+            document.querySelectorAll('.tf-btn').forEach(b => {
+                b.classList.remove('active-true', 'active-false');
+                b.disabled = false;
+            });
+            btnSub.disabled = true;
+        } else {
+            const inp = document.getElementById('short-answer-input');
+            if (inp) {
+                inp.classList.remove('correct', 'wrong');
+                inp.disabled = false;
+                inp.value = '';
+                inp.focus();
+            }
+            btnSub.disabled = true;
+        }
+    }
+
+    function finalizeQuestionFeedback(q, fb, fbt, cdd, retryBanner, isFinalWrong, earnedPts, isAttempt2) {
+        if (retryBanner) retryBanner.classList.add('hidden');
+        hasAnswered = true;
+        if (isFinalWrong && !wrongQuestions.includes(`Câu ${q._origNum}`)) {
+            wrongQuestions.push(`Câu ${q._origNum}`);
+        }
+        document.getElementById('explanation-text').innerHTML = q.explanation || '';
+        if (window.MathJax && window.MathJax.typesetPromise) MathJax.typesetPromise([fb]).catch(() => {});
+        document.getElementById('btn-submit').classList.add('hidden');
+        document.getElementById('btn-submit').innerText = 'Trả lời';
+        if (currentIndex < currentQuizData.length - 1) document.getElementById('btn-next').classList.remove('hidden');
+        else document.getElementById('btn-finish').classList.remove('hidden');
+    }
+
     function checkAnswer() {
         if (hasAnswered) return;
         const q = currentQuizData[currentIndex];
@@ -10386,37 +10441,105 @@ mjx-c.mjx-c25::before {
         const fb = document.getElementById('feedback-area');
         const fbt = document.getElementById('feedback-title');
         const cdd = document.getElementById('correct-answer-display');
+        const retryBanner = document.getElementById('retry-banner');
+        const fullPts = (typeof q.points === 'number' && !isNaN(q.points) && q.points > 0) ? q.points : 1;
+        const canRetryAttempt1 = Boolean(retryModeEnabled && currentAttempt === 1);
 
         if (type === 'mcq') {
             const sel = document.querySelector('.option-item.selected');
             if (!sel) return;
             const uVal = sel.id.replace('li-opt-', '');
             const ok = (uVal === q.correctAnswer);
-            hasAnswered = true;
-            if (ok) { totalScore += 1; playSound('correct'); fb.className = 'feedback-box show is-correct'; fbt.innerText = '✅ Chính xác!'; cdd.innerText = ''; }
-            else { wrongQuestions.push(`Câu ${q._origNum}`); playSound('wrong'); fb.className = 'feedback-box show is-wrong'; fbt.innerText = '❌ Chưa chính xác!'; cdd.innerText = `Đáp án đúng: ${q.correctAnswer}`; }
+
+            if (!ok && canRetryAttempt1) {
+                playSound('wrong');
+                prepareAttempt2Retry(q, type, retryBanner);
+                return;
+            }
+
+            if (ok) {
+                const pts = (currentAttempt === 2) ? (fullPts * 0.5) : fullPts;
+                totalScore += pts;
+                playSound('correct');
+                fb.className = 'feedback-box show is-correct';
+                fbt.innerText = (currentAttempt === 2)
+                    ? `✅ Chính xác ở lần 2! (+${pts} điểm)`
+                    : '✅ Chính xác!';
+                cdd.innerText = '';
+                finalizeQuestionFeedback(q, fb, fbt, cdd, retryBanner, false, pts, currentAttempt === 2);
+            } else {
+                playSound('wrong');
+                fb.className = 'feedback-box show is-wrong';
+                fbt.innerText = (currentAttempt === 2) ? '❌ Lần 2 vẫn chưa chính xác!' : '❌ Chưa chính xác!';
+                cdd.innerText = `Đáp án đúng: ${q.correctAnswer}`;
+                finalizeQuestionFeedback(q, fb, fbt, cdd, retryBanner, true, 0, currentAttempt === 2);
+            }
         } else if (type === 'tf') {
             const stmts = q.statements || [];
             let right = 0;
             stmts.forEach((s, i) => { if (currentTfSelections[i] === Boolean(s.correct)) right++; });
-            hasAnswered = true;
-            totalScore += stmts.length ? right / stmts.length : 0;
-            if (right === stmts.length) { playSound('correct'); fb.className = 'feedback-box show is-correct'; }
-            else { wrongQuestions.push(`Câu ${q._origNum}`); playSound('wrong'); fb.className = 'feedback-box show is-wrong'; }
-            fbt.innerText = `Đúng ${right}/${stmts.length} mệnh đề`; cdd.innerText = '';
-        } else {
-            const val = document.getElementById('short-answer-input').value.trim();
-            const ok = val.toLowerCase().replace(',', '.') === String(q.correctAnswer || '').trim().toLowerCase().replace(',', '.');
-            hasAnswered = true;
-            if (ok) { totalScore += 1; playSound('correct'); fb.className = 'feedback-box show is-correct'; fbt.innerText = '✅ Chính xác!'; cdd.innerText = ''; }
-            else { wrongQuestions.push(`Câu ${q._origNum}`); playSound('wrong'); fb.className = 'feedback-box show is-wrong'; fbt.innerText = '❌ Chưa chính xác!'; cdd.innerText = `Đáp án đúng: ${q.correctAnswer}`; }
-        }
+            const allRight = (stmts.length > 0 && right === stmts.length);
 
-        document.getElementById('explanation-text').innerHTML = q.explanation || '';
-        if (window.MathJax && window.MathJax.typesetPromise) MathJax.typesetPromise([fb]).catch(() => {});
-        document.getElementById('btn-submit').classList.add('hidden');
-        if (currentIndex < currentQuizData.length - 1) document.getElementById('btn-next').classList.remove('hidden');
-        else document.getElementById('btn-finish').classList.remove('hidden');
+            if (!allRight && canRetryAttempt1) {
+                playSound('wrong');
+                prepareAttempt2Retry(q, type, retryBanner);
+                return;
+            }
+
+            const baseRatio = stmts.length ? (right / stmts.length) : 0;
+            const pts = (currentAttempt === 2) ? (fullPts * baseRatio * 0.5) : (fullPts * baseRatio);
+            totalScore += pts;
+
+            if (allRight) {
+                playSound('correct');
+                fb.className = 'feedback-box show is-correct';
+                fbt.innerText = (currentAttempt === 2)
+                    ? `✅ Đúng đủ ${right}/${stmts.length} mệnh đề ở lần 2! (+${pts} điểm)`
+                    : `Đúng ${right}/${stmts.length} mệnh đề`;
+                cdd.innerText = '';
+                finalizeQuestionFeedback(q, fb, fbt, cdd, retryBanner, false, pts, currentAttempt === 2);
+            } else {
+                playSound('wrong');
+                fb.className = 'feedback-box show is-wrong';
+                fbt.innerText = (currentAttempt === 2)
+                    ? `❌ Lần 2: Đúng ${right}/${stmts.length} mệnh đề`
+                    : `Đúng ${right}/${stmts.length} mệnh đề`;
+                cdd.innerText = '';
+                finalizeQuestionFeedback(q, fb, fbt, cdd, retryBanner, true, pts, currentAttempt === 2);
+            }
+        } else {
+            const inp = document.getElementById('short-answer-input');
+            const val = (inp ? inp.value : '').trim();
+            const normVal = val.toLowerCase().replace(',', '.');
+            const acceptedList = Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
+                ? q.acceptedAnswers
+                : [q.correctAnswer || ''];
+            const ok = acceptedList.some(ans => normVal === String(ans || '').trim().toLowerCase().replace(',', '.'));
+
+            if (!ok && canRetryAttempt1) {
+                playSound('wrong');
+                prepareAttempt2Retry(q, type, retryBanner);
+                return;
+            }
+
+            if (ok) {
+                const pts = (currentAttempt === 2) ? (fullPts * 0.5) : fullPts;
+                totalScore += pts;
+                playSound('correct');
+                fb.className = 'feedback-box show is-correct';
+                fbt.innerText = (currentAttempt === 2)
+                    ? `✅ Chính xác ở lần 2! (+${pts} điểm)`
+                    : '✅ Chính xác!';
+                cdd.innerText = '';
+                finalizeQuestionFeedback(q, fb, fbt, cdd, retryBanner, false, pts, currentAttempt === 2);
+            } else {
+                playSound('wrong');
+                fb.className = 'feedback-box show is-wrong';
+                fbt.innerText = (currentAttempt === 2) ? '❌ Lần 2 vẫn chưa chính xác!' : '❌ Chưa chính xác!';
+                cdd.innerText = `Đáp án đúng: ${q.correctAnswer}`;
+                finalizeQuestionFeedback(q, fb, fbt, cdd, retryBanner, true, 0, currentAttempt === 2);
+            }
+        }
     }
 
     function nextQuestion() { currentIndex++; renderQuestion(); }
