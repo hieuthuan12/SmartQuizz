@@ -10030,6 +10030,11 @@ mjx-c.mjx-c25::before {
         btnDelete.classList.toggle('hidden', !!appDatabase[editingTestId].isDefault);
         const qs = appDatabase[editingTestId].questions || [];
 
+        if (!qs.length) {
+            listEl.innerHTML = `<div class="edit-question-card" style="text-align:center; color:#718096;">Đề này hiện chưa có câu hỏi nào.</div>`;
+            return;
+        }
+
         listEl.innerHTML = qs.map((q, idx) => {
             const imgSrc = String(q.imgSrc || '').trim();
             const hasImg = Boolean(imgSrc);
@@ -10046,8 +10051,11 @@ mjx-c.mjx-c25::before {
                 : `<div style="margin-top:8px; font-size:0.84em; color:#718096; font-style:italic;">Chưa có hình minh họa cho câu này.</div>`;
 
             return `<div class="edit-question-card" id="edit-card-${idx}">
-                <div style="margin-bottom:8px; font-size:0.98em;">
-                    <strong style="color:var(--primary);">Câu ${idx + 1}:</strong> ${escapeAttr(String(q.question || ''))}
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; font-size:0.98em;">
+                    <div style="flex:1;">
+                        <strong style="color:var(--primary);">Câu ${idx + 1}:</strong> ${escapeAttr(String(q.question || ''))}
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm" style="padding:4px 10px; font-size:0.82em; flex-shrink:0;" onclick="deleteQuestionFromTest(${idx})" title="Xóa câu hỏi này khỏi đề">🗑️ Xóa câu</button>
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:#ffffff; border:1px solid #cbd5e0; border-radius:8px; padding:10px;">
                     <input type="text" id="img-url-input-${idx}" class="select-box" style="flex:1; min-width:210px; padding:8px 10px; font-size:0.9em;" value="${urlInputVal}" placeholder="Dán link ảnh (https://...) rồi bấm Cập nhật ảnh">
@@ -10067,6 +10075,20 @@ mjx-c.mjx-c25::before {
         if (window.MathJax && window.MathJax.typesetPromise) {
             MathJax.typesetPromise([listEl]).catch(() => {});
         }
+    }
+
+    function deleteQuestionFromTest(qIdx) {
+        if (!editingTestId || !appDatabase[editingTestId]) return;
+        const qs = appDatabase[editingTestId].questions || [];
+        if (qIdx < 0 || qIdx >= qs.length) return;
+        if (!confirm(`Bạn có chắc chắn muốn xóa Câu ${qIdx + 1} khỏi đề "${appDatabase[editingTestId].title || ''}" không?`)) {
+            return;
+        }
+        qs.splice(qIdx, 1);
+        appDatabase[editingTestId].questions = qs;
+        persistDatabaseToStorage();
+        loadQuestionsForEditing();
+        if (typeof renderMatrixSourceTopics === 'function') renderMatrixSourceTopics();
     }
 
     function applyImageToQuestion(qIdx, srcValue) {
@@ -10561,7 +10583,18 @@ mjx-c.mjx-c25::before {
         const sGrade = getUrlGradeParam() || (document.getElementById('student-grade-select')?.value || activeGrade || '9');
         const sheetStatusEl = document.getElementById('sheet-status-box');
         const targetSheetUrl = (gradeSheets[sGrade] || '').trim();
-        const topicTitle = document.getElementById('quiz-title-display')?.innerText || '';
+        const selectedTestKey = document.getElementById('test-selector')?.value || '';
+        const selectedOptionText = document.getElementById('test-selector')?.selectedOptions?.[0]?.text || '';
+        const dbTestTitle = (selectedTestKey && appDatabase && appDatabase[selectedTestKey] && appDatabase[selectedTestKey].title)
+            ? String(appDatabase[selectedTestKey].title).trim()
+            : '';
+        const cleanedOptionText = String(selectedOptionText || '')
+            .replace(/\[Khối\s*\d+\s*[•\-]\s*[^\]]+\]\s*$/i, '')
+            .trim();
+        const rawTopicTitle = dbTestTitle
+            || cleanedOptionText
+            || String(document.getElementById('quiz-title-display')?.innerText || '').trim();
+        const topicTitle = rawTopicTitle;
 
         if (sheetStatusEl && targetSheetUrl && (sName || sClass)) {
             sheetStatusEl.classList.remove('hidden');
@@ -10572,6 +10605,9 @@ mjx-c.mjx-c25::before {
                 action: 'submit_result',
                 grade: sGrade,
                 topicTitle: topicTitle,
+                topicName: topicTitle,
+                sheetName: topicTitle,
+                testTitle: topicTitle,
                 studentName: sName,
                 studentClass: sClass,
                 score: `${scaled}/10`,
