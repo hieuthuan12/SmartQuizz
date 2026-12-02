@@ -1338,7 +1338,7 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
     </div>
 
     <!-- MÀN HÌNH 1: CHỌN ĐỀ THI -->
-    <div id="start-screen" class="hidden">
+    <div id="start-screen" class="">
         <h1 id="main-app-title" class="text-center" style="font-size: 1.9em; margin-bottom: 8px;">Ôn tập toán lớp 8 năm học 2026-2027</h1>
         <p class="text-center" style="color: #718096; margin-bottom: 28px;">
             Hệ thống luyện thi chuẩn GDPT 2018 (4 lựa chọn • Đúng/Sai • Trả lời ngắn)
@@ -1446,7 +1446,7 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
     </div>
 
     <!-- MÀN HÌNH 4: CHẾ ĐỘ GIÁO VIÊN -->
-    <div id="admin-screen" class="">
+    <div id="admin-screen" class="hidden">
         <div id="loading-overlay" class="hidden">
             <div class="spinner"></div>
             <h3 style="color: var(--primary);">Đang phân tích file PDF...</h3>
@@ -9255,6 +9255,7 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
     let retryModeEnabled = true;
     let currentAttempt = 1;
     let quizStartTime = 0;
+    let quizTimerInterval = null;
 
     let pastedImages = [];
     let matrixDraftQuestions = [];
@@ -10501,6 +10502,8 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
             /\/\/ --- GRADE_SHEETS_MARKER_START ---[\s\S]*?\/\/ --- GRADE_SHEETS_MARKER_END ---/,
             `// --- GRADE_SHEETS_MARKER_START ---\n    const defaultGradeSheets = ${sheetsString};\n    // --- GRADE_SHEETS_MARKER_END ---`
         );
+        replaced = replaced.replace('<div id="start-screen" class="hidden">', '<div id="start-screen" class="">');
+        replaced = replaced.replace('<div id="admin-screen" class="">', '<div id="admin-screen" class="hidden">');
         triggerWordDownload(replaced, "index.html");
     }
 
@@ -10562,6 +10565,16 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
         currentIndex = 0; totalScore = 0; wrongQuestions = [];
         document.getElementById('quiz-title-display').innerText = testObj.title;
         quizStartTime = Date.now();
+        if (quizTimerInterval) clearInterval(quizTimerInterval);
+        const timerBadge = document.getElementById('quiz-timer');
+        if (timerBadge) timerBadge.innerText = '⏱️ 00:00';
+        quizTimerInterval = setInterval(() => {
+            const elapsed = Math.max(0, Math.floor((Date.now() - quizStartTime) / 1000));
+            const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+            const ss = String(elapsed % 60).padStart(2, '0');
+            const el = document.getElementById('quiz-timer');
+            if (el) el.innerText = `⏱️ ${mm}:${ss}`;
+        }, 1000);
         showScreen('quiz-screen');
         renderQuestion();
     }
@@ -10785,12 +10798,16 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
     function nextQuestion() { currentIndex++; renderQuestion(); }
 
     function showResults() {
+        if (quizTimerInterval) { clearInterval(quizTimerInterval); quizTimerInterval = null; }
         showScreen('results-screen');
         const totalQ = Math.max(1, currentQuizData.length);
         const scaled = ((totalScore / totalQ) * 10).toFixed(2).replace('.', ',');
         document.getElementById('final-score-text').innerText = `${scaled}/10`;
         const sec = Math.max(1, Math.floor((Date.now() - quizStartTime) / 1000));
-        document.getElementById('duration-result-display').innerText = `⏱️ Thời gian hoàn thành: ${sec} giây`;
+        const mins = Math.floor(sec / 60);
+        const remSec = sec % 60;
+        const durationFormatted = mins > 0 ? `${mins} phút ${remSec} giây` : `${sec} giây`;
+        document.getElementById('duration-result-display').innerText = `⏱️ Thời gian hoàn thành: ${durationFormatted}`;
         document.getElementById('feedback-msg').innerText = `Đúng ${Number(totalScore.toFixed(2))}/${totalQ} câu.`;
         const wb = document.getElementById('wrong-summary-box');
         wb.classList.remove('hidden');
@@ -10819,6 +10836,10 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
             sheetStatusEl.style.background = '#ebf8ff';
             sheetStatusEl.style.color = 'var(--primary)';
             sheetStatusEl.innerText = `⏳ Đang gửi kết quả lên Google Sheets Khối ${sGrade}...`;
+            const wrongListClean = Array.isArray(wrongQuestions) ? wrongQuestions.filter(Boolean) : [];
+            const wrongSummaryStr = wrongListClean.length
+                ? `${wrongListClean.length} câu (${wrongListClean.join(', ')})`
+                : 'Không có';
             postPayloadToSheetUrl(targetSheetUrl, {
                 action: 'submit_result',
                 grade: sGrade,
@@ -10832,6 +10853,14 @@ div[class^="tiktok"].--savior-overlay-z-index-reset {
                 correctCount: Number(totalScore.toFixed(2)),
                 totalQuestions: totalQ,
                 durationSec: sec,
+                duration: durationFormatted,
+                durationText: durationFormatted,
+                timeSpent: durationFormatted,
+                wrongQuestions: wrongListClean,
+                wrongList: wrongListClean,
+                wrongCount: wrongListClean.length,
+                wrongSummary: wrongSummaryStr,
+                wrongItems: wrongSummaryStr,
                 timestamp: new Date().toLocaleString('vi-VN')
             }).then(() => {
                 sheetStatusEl.style.background = '#f0fff4';
