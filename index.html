@@ -9445,6 +9445,33 @@ mjx-c.mjx-c25::before {
         msgEl.style.color = "var(--success)";
     }
 
+    function getUrlGradeParam() {
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            const raw = (params.get('khoi') || params.get('grade') || '').trim();
+            return ['6', '7', '8', '9'].includes(raw) ? raw : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function applyUrlGradeParam() {
+        const urlGrade = getUrlGradeParam();
+        if (!urlGrade) return;
+        activeGrade = urlGrade;
+        const gradeEl = document.getElementById('student-grade-select');
+        if (gradeEl) {
+            gradeEl.value = urlGrade;
+            gradeEl.disabled = true;
+            gradeEl.style.backgroundColor = '#edf2f7';
+            gradeEl.style.cursor = 'not-allowed';
+        }
+        const classInput = document.getElementById('student-class');
+        if (classInput) {
+            classInput.placeholder = `Ví dụ: ${urlGrade}A1`;
+        }
+    }
+
     function initApp() {
         appDatabase = JSON.parse(JSON.stringify(defaultDatabase));
         const savedTests = localStorage.getItem('myMathTests_v2');
@@ -9455,6 +9482,7 @@ mjx-c.mjx-c25::before {
         const yearEl = document.getElementById('student-year-select');
         if (gradeEl && typeof defaultActiveGrade !== 'undefined') gradeEl.value = defaultActiveGrade;
         if (yearEl && typeof defaultActiveSchoolYear !== 'undefined') yearEl.value = defaultActiveSchoolYear;
+        applyUrlGradeParam();
         onStudentGradeYearChange();
         renderMatrixSourceTopics();
         resetJsonTemplate();
@@ -9483,9 +9511,21 @@ mjx-c.mjx-c25::before {
     }
 
     function onStudentGradeYearChange() {
-        const g = document.getElementById('student-grade-select')?.value || activeGrade;
+        const urlGrade = getUrlGradeParam();
+        const gradeEl = document.getElementById('student-grade-select');
+        if (urlGrade && gradeEl) {
+            gradeEl.value = urlGrade;
+            gradeEl.disabled = true;
+            gradeEl.style.backgroundColor = '#edf2f7';
+            gradeEl.style.cursor = 'not-allowed';
+        }
+        const g = urlGrade || (gradeEl?.value || activeGrade);
         const y = document.getElementById('student-year-select')?.value || activeSchoolYear;
-        document.getElementById('main-app-title').innerText = `Ôn tập toán lớp ${g} năm học ${y}`;
+        const titleStr = `Ôn tập toán lớp ${g} năm học ${y}`;
+        const titleEl = document.getElementById('main-app-title');
+        const docTitleEl = document.getElementById('doc-title-tag');
+        if (titleEl) titleEl.innerText = titleStr;
+        if (docTitleEl) docTitleEl.innerText = titleStr;
         updateDropdowns();
     }
 
@@ -9493,7 +9533,8 @@ mjx-c.mjx-c25::before {
         const selectBox = document.getElementById('test-selector');
         const editBox = document.getElementById('edit-test-selector');
         const btnStart = document.getElementById('btn-start-quiz');
-        const selectedGrade = document.getElementById('student-grade-select')?.value || activeGrade;
+        const urlGrade = getUrlGradeParam();
+        const selectedGrade = urlGrade || (document.getElementById('student-grade-select')?.value || activeGrade);
         const selectedYear = document.getElementById('student-year-select')?.value || activeSchoolYear;
 
         selectBox.innerHTML = '';
