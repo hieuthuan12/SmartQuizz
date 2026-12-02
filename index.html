@@ -1868,6 +1868,48 @@ mjx-c.mjx-c25::before {
 
         <!-- Tab 4: Google Sheets & Xuất File -->
         <div id="admin-tab-export" class="">
+            <div class="admin-section-card" style="border-left: 5px solid var(--primary);">
+                <h3 class="admin-section-title" style="color: var(--primary);">📊 Kết nối Google Sheets riêng cho 4 Khối (6, 7, 8, 9)</h3>
+                <p style="font-size: 0.92em; color: #4a5568; margin-top: 0; margin-bottom: 14px;">
+                    Dán đường link <strong>Web App URL</strong> từ Google Apps Script (dạng <code>https://script.google.com/macros/s/.../exec</code>) của từng khối. Khi lưu đề mới hoặc khi học sinh nộp bài, hệ thống tự động định tuyến đúng file Google Sheets của khối đó và tự tạo/cập nhật <strong>sheet con mang tên chủ đề</strong>.
+                </p>
+
+                <div class="student-info-grid" style="margin-bottom: 12px;">
+                    <div>
+                        <label for="sheet-url-6" style="font-weight: bold; font-size: 0.94em; display: block; margin-bottom: 6px;">🎓 Link Google Sheets Khối 6:</label>
+                        <input type="text" id="sheet-url-6" class="select-box" style="padding: 10px 12px; font-size: 0.9em;" placeholder="https://script.google.com/macros/s/.../exec">
+                    </div>
+                    <div>
+                        <label for="sheet-url-7" style="font-weight: bold; font-size: 0.94em; display: block; margin-bottom: 6px;">🎓 Link Google Sheets Khối 7:</label>
+                        <input type="text" id="sheet-url-7" class="select-box" style="padding: 10px 12px; font-size: 0.9em;" placeholder="https://script.google.com/macros/s/.../exec">
+                    </div>
+                </div>
+
+                <div class="student-info-grid" style="margin-bottom: 16px;">
+                    <div>
+                        <label for="sheet-url-8" style="font-weight: bold; font-size: 0.94em; display: block; margin-bottom: 6px;">🎓 Link Google Sheets Khối 8:</label>
+                        <input type="text" id="sheet-url-8" class="select-box" style="padding: 10px 12px; font-size: 0.9em;" placeholder="https://script.google.com/macros/s/.../exec">
+                    </div>
+                    <div>
+                        <label for="sheet-url-9" style="font-weight: bold; font-size: 0.94em; display: block; margin-bottom: 6px;">🎓 Link Google Sheets Khối 9:</label>
+                        <input type="text" id="sheet-url-9" class="select-box" style="padding: 10px 12px; font-size: 0.9em;" placeholder="https://script.google.com/macros/s/.../exec">
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                    <button type="button" class="btn btn-primary btn-sm" style="padding: 10px 16px;" onclick="saveGradeSheets()">💾 Lưu Link 4 Khối</button>
+                    <select id="test-sheet-grade" class="select-box" style="width: auto; padding: 9px 12px; font-size: 0.9em; font-weight: bold;">
+                        <option value="6">Thử Khối 6</option>
+                        <option value="7">Thử Khối 7</option>
+                        <option value="8">Thử Khối 8</option>
+                        <option value="9" selected="">Thử Khối 9</option>
+                    </select>
+                    <button type="button" class="btn btn-outline btn-sm" style="padding: 9px 15px;" onclick="testGradeSheet()">🧪 Gửi thử 1 dòng kiểm tra</button>
+                </div>
+
+                <p id="admin-msg-sheets" style="margin: 12px 0 0 0; font-weight: bold; font-size: 0.92em; color: var(--success); min-height: 20px;"></p>
+            </div>
+
             <div class="admin-section-card" style="border-left: 5px solid var(--success);">
                 <h3 class="admin-section-title" style="color: var(--success);">Tải File Web (Cập nhật lên GitHub / Vercel)</h3>
                 <button type="button" class="btn btn-success" style="width: 100%; padding: 16px; font-size: 1.15em;" onclick="exportHTMLFile()">📥 TẢI XUỐNG BẢN CẬP NHẬT (HTML)</button>
@@ -9484,6 +9526,7 @@ mjx-c.mjx-c25::before {
         if (yearEl && typeof defaultActiveSchoolYear !== 'undefined') yearEl.value = defaultActiveSchoolYear;
         applyUrlGradeParam();
         onStudentGradeYearChange();
+        loadGradeSheetsConfig();
         renderMatrixSourceTopics();
         resetJsonTemplate();
     }
@@ -10113,12 +10156,108 @@ mjx-c.mjx-c25::before {
         loadQuestionsForEditing();
     }
 
+    const GRADE_SHEETS_STORAGE_KEY = 'smartquizz_grade_sheets_v1';
+
+    function loadGradeSheetsConfig() {
+        gradeSheets = Object.assign({ "6": "", "7": "", "8": "", "9": "" }, defaultGradeSheets || {});
+        try {
+            const saved = localStorage.getItem(GRADE_SHEETS_STORAGE_KEY);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (parsed && typeof parsed === 'object') {
+                    ['6', '7', '8', '9'].forEach(g => {
+                        if (typeof parsed[g] === 'string' && parsed[g].trim()) {
+                            gradeSheets[g] = parsed[g].trim();
+                        }
+                    });
+                }
+            }
+        } catch (e) {}
+
+        ['6', '7', '8', '9'].forEach(g => {
+            const inp = document.getElementById(`sheet-url-${g}`);
+            if (inp) inp.value = gradeSheets[g] || '';
+        });
+
+        const msgEl = document.getElementById('admin-msg-sheets');
+        const configuredCount = ['6', '7', '8', '9'].filter(g => (gradeSheets[g] || '').trim()).length;
+        if (msgEl && configuredCount > 0) {
+            msgEl.style.color = 'var(--success)';
+            msgEl.innerText = `✅ Đã cấu hình Google Sheets cho ${configuredCount}/4 khối! Nhớ bấm 'TẢI XUỐNG BẢN CẬP NHẬT (HTML)' bên dưới để lưu vĩnh viễn vào file web.`;
+        }
+    }
+
+    function saveGradeSheets() {
+        const msgEl = document.getElementById('admin-msg-sheets');
+        ['6', '7', '8', '9'].forEach(g => {
+            const inp = document.getElementById(`sheet-url-${g}`);
+            gradeSheets[g] = (inp ? inp.value : '').trim();
+        });
+        try { localStorage.setItem(GRADE_SHEETS_STORAGE_KEY, JSON.stringify(gradeSheets)); } catch (e) {}
+        const configuredCount = ['6', '7', '8', '9'].filter(g => (gradeSheets[g] || '').trim()).length;
+        if (msgEl) {
+            msgEl.style.color = 'var(--success)';
+            msgEl.innerText = `✅ Đã lưu cấu hình Google Sheets cho ${configuredCount}/4 khối! Nhớ bấm 'TẢI XUỐNG BẢN CẬP NHẬT (HTML)' bên dưới để lưu vĩnh viễn vào file web.`;
+        }
+    }
+
+    async function postPayloadToSheetUrl(url, payload) {
+        if (!url) throw new Error('Chưa cấu hình Web App URL');
+        await fetch(url, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+        });
+        return true;
+    }
+
+    async function testGradeSheet() {
+        saveGradeSheets();
+        const g = document.getElementById('test-sheet-grade')?.value || '9';
+        const msgEl = document.getElementById('admin-msg-sheets');
+        const url = (gradeSheets[g] || '').trim();
+        if (!url) {
+            if (msgEl) {
+                msgEl.style.color = 'var(--danger)';
+                msgEl.innerText = `⚠️ Khối ${g} chưa có link Google Sheets (Web App URL)!`;
+            }
+            return;
+        }
+        try {
+            await postPayloadToSheetUrl(url, {
+                action: 'test_connection',
+                grade: g,
+                topicTitle: 'Kiểm tra kết nối',
+                studentName: 'Giáo viên kiểm tra',
+                studentClass: `${g}A1`,
+                score: '10/10',
+                durationSec: 1,
+                timestamp: new Date().toLocaleString('vi-VN')
+            });
+            if (msgEl) {
+                msgEl.style.color = 'var(--success)';
+                msgEl.innerText = `✅ Đã gửi dòng kiểm tra tới Google Sheets Khối ${g}! Vui lòng mở file Sheet của Khối ${g} để xác nhận.`;
+            }
+        } catch (err) {
+            if (msgEl) {
+                msgEl.style.color = 'var(--danger)';
+                msgEl.innerText = `❌ Gửi kiểm tra cho Khối ${g} thất bại. Vui lòng kiểm tra lại link Web App.`;
+            }
+        }
+    }
+
     function exportHTMLFile() {
         const dbString = JSON.stringify(appDatabase, null, 4);
+        const sheetsString = JSON.stringify(gradeSheets, null, 0);
         const currentHTML = "<!DOCTYPE html>\n<html lang=\"vi\">\n" + document.documentElement.innerHTML + "\n</html>";
-        const replaced = currentHTML.replace(
+        let replaced = currentHTML.replace(
             /\/\/ --- DATABASE_MARKER_START ---[\s\S]*?\/\/ --- DATABASE_MARKER_END ---/,
             `// --- DATABASE_MARKER_START ---\n    const defaultDatabase = ${dbString};\n    // --- DATABASE_MARKER_END ---`
+        );
+        replaced = replaced.replace(
+            /\/\/ --- GRADE_SHEETS_MARKER_START ---[\s\S]*?\/\/ --- GRADE_SHEETS_MARKER_END ---/,
+            `// --- GRADE_SHEETS_MARKER_START ---\n    const defaultGradeSheets = ${sheetsString};\n    // --- GRADE_SHEETS_MARKER_END ---`
         );
         triggerWordDownload(replaced, "index.html");
     }
@@ -10291,6 +10430,40 @@ mjx-c.mjx-c25::before {
         const wb = document.getElementById('wrong-summary-box');
         wb.classList.remove('hidden');
         wb.innerHTML = wrongQuestions.length ? `📌 Các câu cần xem lại: ${wrongQuestions.join(', ')}` : `🎉 Làm đúng toàn bộ câu hỏi!`;
+
+        const sName = (document.getElementById('student-name')?.value || '').trim();
+        const sClass = (document.getElementById('student-class')?.value || '').trim();
+        const sGrade = getUrlGradeParam() || (document.getElementById('student-grade-select')?.value || activeGrade || '9');
+        const sheetStatusEl = document.getElementById('sheet-status-box');
+        const targetSheetUrl = (gradeSheets[sGrade] || '').trim();
+        const topicTitle = document.getElementById('quiz-title-display')?.innerText || '';
+
+        if (sheetStatusEl && targetSheetUrl && (sName || sClass)) {
+            sheetStatusEl.classList.remove('hidden');
+            sheetStatusEl.style.background = '#ebf8ff';
+            sheetStatusEl.style.color = 'var(--primary)';
+            sheetStatusEl.innerText = `⏳ Đang gửi kết quả lên Google Sheets Khối ${sGrade}...`;
+            postPayloadToSheetUrl(targetSheetUrl, {
+                action: 'submit_result',
+                grade: sGrade,
+                topicTitle: topicTitle,
+                studentName: sName,
+                studentClass: sClass,
+                score: `${scaled}/10`,
+                correctCount: Number(totalScore.toFixed(2)),
+                totalQuestions: totalQ,
+                durationSec: sec,
+                timestamp: new Date().toLocaleString('vi-VN')
+            }).then(() => {
+                sheetStatusEl.style.background = '#f0fff4';
+                sheetStatusEl.style.color = 'var(--success)';
+                sheetStatusEl.innerText = `✅ Đã gửi kết quả lên Google Sheets Khối ${sGrade} (Sheet: ${topicTitle})`;
+            }).catch(() => {
+                sheetStatusEl.style.background = '#fff5f5';
+                sheetStatusEl.style.color = 'var(--danger)';
+                sheetStatusEl.innerText = `⚠️ Chưa gửi được lên Google Sheets Khối ${sGrade}.`;
+            });
+        }
     }
 
     function updateMatrixVariantCodeInputs() {
